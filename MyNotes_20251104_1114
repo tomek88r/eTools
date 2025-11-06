@@ -1,0 +1,823 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Ewidencja Sprzętu Pomiarowego z OCR</title>
+    <script src="https://cdn.jsdelivr.net/npm/tesseract.js@4/dist/tesseract.min.js"></script>
+    <style>
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+        }
+        
+        body {
+            background-color: #f5f5f5;
+            color: #333;
+            line-height: 1.6;
+            padding: 10px;
+        }
+        
+        .container {
+            max-width: 100%;
+            margin: 0 auto;
+        }
+        
+        header {
+            background-color: #2c3e50;
+            color: white;
+            padding: 15px;
+            border-radius: 8px;
+            margin-bottom: 15px;
+            text-align: center;
+        }
+        
+        h1 {
+            font-size: 1.5rem;
+            margin-bottom: 10px;
+        }
+        
+        .ocr-section {
+            background-color: white;
+            padding: 15px;
+            border-radius: 8px;
+            margin-bottom: 15px;
+            box-shadow: 0 2px 5px rgba(0,0,0,0.1);
+        }
+        
+        #camera-container {
+            width: 100%;
+            height: 250px;
+            background-color: #000;
+            border-radius: 8px;
+            margin-bottom: 10px;
+            overflow: hidden;
+            position: relative;
+        }
+        
+        #camera-view, #camera-preview {
+            width: 100%;
+            height: 100%;
+            object-fit: cover;
+        }
+        
+        #camera-overlay {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            display: flex;
+            flex-direction: column;
+            justify-content: space-between;
+            padding: 10px;
+            pointer-events: none;
+        }
+        
+        .overlay-line {
+            height: 2px;
+            background-color: rgba(255, 0, 0, 0.5);
+            width: 100%;
+        }
+        
+        .ocr-controls {
+            display: flex;
+            gap: 10px;
+            flex-wrap: wrap;
+        }
+        
+        button {
+            padding: 10px 15px;
+            border: none;
+            border-radius: 5px;
+            background-color: #3498db;
+            color: white;
+            font-weight: bold;
+            cursor: pointer;
+            flex: 1;
+            min-width: 120px;
+            transition: background-color 0.3s;
+        }
+        
+        button:hover {
+            background-color: #2980b9;
+        }
+        
+        button#capture-image {
+            background-color: #2ecc71;
+        }
+        
+        button#capture-image:hover {
+            background-color: #27ae60;
+        }
+        
+        button#process-image {
+            background-color: #f39c12;
+        }
+        
+        button#process-image:hover {
+            background-color: #d35400;
+        }
+        
+        button#stop-camera {
+            background-color: #e74c3c;
+        }
+        
+        button#stop-camera:hover {
+            background-color: #c0392b;
+        }
+        
+        .form-section {
+            background-color: white;
+            padding: 15px;
+            border-radius: 8px;
+            margin-bottom: 15px;
+            box-shadow: 0 2px 5px rgba(0,0,0,0.1);
+        }
+        
+        .form-group {
+            margin-bottom: 15px;
+        }
+        
+        label {
+            display: block;
+            margin-bottom: 5px;
+            font-weight: bold;
+        }
+        
+        input, select, textarea {
+            width: 100%;
+            padding: 10px;
+            border: 1px solid #ddd;
+            border-radius: 5px;
+            font-size: 1rem;
+        }
+        
+        textarea {
+            height: 80px;
+            resize: vertical;
+        }
+        
+        .form-buttons {
+            display: flex;
+            gap: 10px;
+        }
+        
+        button#save-equipment {
+            background-color: #2ecc71;
+        }
+        
+        button#save-equipment:hover {
+            background-color: #27ae60;
+        }
+        
+        button#clear-form {
+            background-color: #f39c12;
+        }
+        
+        button#clear-form:hover {
+            background-color: #d35400;
+        }
+        
+        .equipment-list {
+            background-color: white;
+            padding: 15px;
+            border-radius: 8px;
+            box-shadow: 0 2px 5px rgba(0,0,0,0.1);
+            overflow-x: auto;
+        }
+        
+        table {
+            width: 100%;
+            border-collapse: collapse;
+            min-width: 800px;
+        }
+        
+        th, td {
+            padding: 10px;
+            text-align: left;
+            border-bottom: 1px solid #ddd;
+        }
+        
+        th {
+            background-color: #f2f2f2;
+            position: sticky;
+            top: 0;
+        }
+        
+        tr:hover {
+            background-color: #f9f9f9;
+        }
+        
+        .urgent {
+            color: #e74c3c;
+            font-weight: bold;
+        }
+        
+        .warning {
+            color: #f39c12;
+            font-weight: bold;
+        }
+        
+        .search-section {
+            margin-bottom: 15px;
+        }
+        
+        #search-input {
+            width: 100%;
+            padding: 10px;
+            border: 1px solid #ddd;
+            border-radius: 5px;
+            font-size: 1rem;
+        }
+        
+        .status-message {
+            padding: 10px;
+            border-radius: 5px;
+            margin-bottom: 15px;
+            text-align: center;
+            display: none;
+        }
+        
+        .success {
+            background-color: #d4edda;
+            color: #155724;
+            border: 1px solid #c3e6cb;
+        }
+        
+        .error {
+            background-color: #f8d7da;
+            color: #721c24;
+            border: 1px solid #f5c6cb;
+        }
+        
+        .info {
+            background-color: #d1ecf1;
+            color: #0c5460;
+            border: 1px solid #bee5eb;
+        }
+        
+        .ocr-result {
+            background-color: #f8f9fa;
+            padding: 10px;
+            border-radius: 5px;
+            margin-top: 10px;
+            border: 1px solid #e9ecef;
+            font-family: monospace;
+            white-space: pre-wrap;
+            max-height: 150px;
+            overflow-y: auto;
+        }
+        
+        @media (max-width: 768px) {
+            h1 {
+                font-size: 1.3rem;
+            }
+            
+            button {
+                padding: 8px 12px;
+                font-size: 0.9rem;
+            }
+            
+            th, td {
+                padding: 8px 5px;
+                font-size: 0.9rem;
+            }
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <header>
+            <h1>Ewidencja Sprzętu Pomiarowego z OCR</h1>
+        </header>
+        
+        <div id="status-message" class="status-message"></div>
+        
+        <section class="ocr-section">
+            <h2>Skanuj etykietę aparatem</h2>
+            <div id="camera-container">
+                <video id="camera-view" autoplay playsinline></video>
+                <canvas id="camera-preview" style="display: none;"></canvas>
+                <div id="camera-overlay">
+                    <div class="overlay-line"></div>
+                    <div class="overlay-line"></div>
+                    <div class="overlay-line"></div>
+                </div>
+            </div>
+            <div class="ocr-controls">
+                <button id="start-camera">Uruchom kamerę</button>
+                <button id="capture-image" disabled>Zrób zdjęcie</button>
+                <button id="process-image" disabled>Przetwórz obraz</button>
+                <button id="stop-camera" disabled>Wyłącz kamerę</button>
+            </div>
+            <div id="ocr-result" class="ocr-result" style="display: none;">
+                <!-- Wyniki OCR będą wyświetlane tutaj -->
+            </div>
+        </section>
+        
+        <section class="form-section">
+            <h2>Dodaj/Edytuj sprzęt</h2>
+            <form id="equipment-form">
+                <div class="form-group">
+                    <label for="inventory-number">Numer ewidencyjny</label>
+                    <input type="text" id="inventory-number" required>
+                </div>
+                
+                <div class="form-group">
+                    <label for="equipment-name">Nazwa sprzętu</label>
+                    <input type="text" id="equipment-name" required>
+                </div>
+                
+                <div class="form-group">
+                    <label for="manufacturer">Producent</label>
+                    <input type="text" id="manufacturer" required>
+                </div>
+                
+                <div class="form-group">
+                    <label for="model">Model</label>
+                    <input type="text" id="model" required>
+                </div>
+                
+                <div class="form-group">
+                    <label for="serial-number">Numer seryjny</label>
+                    <input type="text" id="serial-number" required>
+                </div>
+                
+                <div class="form-group">
+                    <label for="calibration-date">Data kalibracji</label>
+                    <input type="date" id="calibration-date" required>
+                </div>
+                
+                <div class="form-group">
+                    <label for="calibration-validity">Ważność kalibracji</label>
+                    <input type="date" id="calibration-validity" required>
+                </div>
+                
+                <div class="form-group">
+                    <label for="days-to-expiry">Dni do końca kalibracji</label>
+                    <input type="number" id="days-to-expiry" readonly>
+                </div>
+                
+                <div class="form-group">
+                    <label for="notes">Uwagi</label>
+                    <textarea id="notes"></textarea>
+                </div>
+                
+                <div class="form-group">
+                    <label for="location">Lokalizacja</label>
+                    <input type="text" id="location" required>
+                </div>
+                
+                <div class="form-buttons">
+                    <button type="button" id="save-equipment">Zapisz sprzęt</button>
+                    <button type="button" id="clear-form">Wyczyść formularz</button>
+                </div>
+            </form>
+        </section>
+        
+        <section class="search-section">
+            <input type="text" id="search-input" placeholder="Wyszukaj sprzęt...">
+        </section>
+        
+        <section class="equipment-list">
+            <h2>Lista sprzętu</h2>
+            <table id="equipment-table">
+                <thead>
+                    <tr>
+                        <th>Numer ewidencyjny</th>
+                        <th>Nazwa sprzętu</th>
+                        <th>Producent</th>
+                        <th>Model</th>
+                        <th>Numer seryjny</th>
+                        <th>Data kalibracji</th>
+                        <th>Ważność kalibracji</th>
+                        <th>Dni do końca</th>
+                        <th>Uwagi</th>
+                        <th>Lokalizacja</th>
+                        <th>Akcje</th>
+                    </tr>
+                </thead>
+                <tbody id="equipment-table-body">
+                    <!-- Dane będą dodawane dynamicznie -->
+                </tbody>
+            </table>
+        </section>
+    </div>
+
+    <script>
+        // Zmienne globalne
+        let equipmentList = JSON.parse(localStorage.getItem('equipmentList')) || [];
+        let isCameraActive = false;
+        let currentEditingId = null;
+        let capturedImage = null;
+
+        // Elementy DOM
+        const equipmentForm = document.getElementById('equipment-form');
+        const equipmentTableBody = document.getElementById('equipment-table-body');
+        const searchInput = document.getElementById('search-input');
+        const startCameraBtn = document.getElementById('start-camera');
+        const captureImageBtn = document.getElementById('capture-image');
+        const processImageBtn = document.getElementById('process-image');
+        const stopCameraBtn = document.getElementById('stop-camera');
+        const cameraView = document.getElementById('camera-view');
+        const cameraPreview = document.getElementById('camera-preview');
+        const statusMessage = document.getElementById('status-message');
+        const ocrResult = document.getElementById('ocr-result');
+        const saveEquipmentBtn = document.getElementById('save-equipment');
+        const clearFormBtn = document.getElementById('clear-form');
+        
+        // Elementy formularza
+        const inventoryNumberInput = document.getElementById('inventory-number');
+        const equipmentNameInput = document.getElementById('equipment-name');
+        const manufacturerInput = document.getElementById('manufacturer');
+        const modelInput = document.getElementById('model');
+        const serialNumberInput = document.getElementById('serial-number');
+        const calibrationDateInput = document.getElementById('calibration-date');
+        const calibrationValidityInput = document.getElementById('calibration-validity');
+        const daysToExpiryInput = document.getElementById('days-to-expiry');
+        const notesInput = document.getElementById('notes');
+        const locationInput = document.getElementById('location');
+
+        // Inicjalizacja aplikacji
+        document.addEventListener('DOMContentLoaded', function() {
+            renderEquipmentTable();
+            setupEventListeners();
+            calculateDaysToExpiry();
+        });
+
+        // Ustawienie nasłuchiwaczy zdarzeń
+        function setupEventListeners() {
+            // Formularz
+            saveEquipmentBtn.addEventListener('click', saveEquipment);
+            clearFormBtn.addEventListener('click', clearForm);
+            
+            // Kamera i OCR
+            startCameraBtn.addEventListener('click', startCamera);
+            captureImageBtn.addEventListener('click', captureImage);
+            processImageBtn.addEventListener('click', processImageWithOCR);
+            stopCameraBtn.addEventListener('click', stopCamera);
+            
+            // Wyszukiwanie
+            searchInput.addEventListener('input', filterEquipment);
+            
+            // Obliczanie dni do końca kalibracji
+            calibrationValidityInput.addEventListener('change', calculateDaysToExpiry);
+        }
+
+        // Uruchomienie kamery
+        async function startCamera() {
+            try {
+                const stream = await navigator.mediaDevices.getUserMedia({ 
+                    video: { 
+                        facingMode: 'environment',
+                        width: { ideal: 1920 },
+                        height: { ideal: 1080 }
+                    } 
+                });
+                
+                cameraView.srcObject = stream;
+                isCameraActive = true;
+                
+                startCameraBtn.disabled = true;
+                captureImageBtn.disabled = false;
+                stopCameraBtn.disabled = false;
+                
+                showStatus('Kamera uruchomiona. Wskaż etykietę na sprzęcie.', 'info');
+            } catch (error) {
+                console.error('Błąd uruchamiania kamery:', error);
+                showStatus('Błąd uruchamiania kamery: ' + error.message, 'error');
+            }
+        }
+
+        // Zatrzymanie kamery
+        function stopCamera() {
+            if (cameraView.srcObject) {
+                const tracks = cameraView.srcObject.getTracks();
+                tracks.forEach(track => track.stop());
+                cameraView.srcObject = null;
+            }
+            
+            isCameraActive = false;
+            startCameraBtn.disabled = false;
+            captureImageBtn.disabled = true;
+            processImageBtn.disabled = true;
+            stopCameraBtn.disabled = true;
+            
+            showStatus('Kamera wyłączona', 'info');
+        }
+
+        // Wykonanie zdjęcia
+        function captureImage() {
+            if (!isCameraActive) return;
+            
+            const context = cameraPreview.getContext('2d');
+            cameraPreview.width = cameraView.videoWidth;
+            cameraPreview.height = cameraView.videoHeight;
+            context.drawImage(cameraView, 0, 0, cameraPreview.width, cameraPreview.height);
+            
+            capturedImage = cameraPreview.toDataURL('image/jpeg');
+            processImageBtn.disabled = false;
+            
+            showStatus('Zdjęcie wykonane. Kliknij "Przetwórz obraz" aby rozpoznać tekst.', 'info');
+        }
+
+        // Przetwarzanie obrazu z OCR
+        async function processImageWithOCR() {
+            if (!capturedImage) {
+                showStatus('Najpierw wykonaj zdjęcie', 'error');
+                return;
+            }
+            
+            showStatus('Rozpoznawanie tekstu...', 'info');
+            
+            try {
+                // Konwersja dataURL na blob
+                const response = await fetch(capturedImage);
+                const blob = await response.blob();
+                
+                // Użycie Tesseract.js do rozpoznawania tekstu
+                const { data: { text } } = await Tesseract.recognize(
+                    blob,
+                    'pol+eng', // Języki: polski i angielski
+                    { 
+                        logger: m => console.log(m) 
+                    }
+                );
+                
+                // Wyświetlenie wyniku
+                ocrResult.textContent = text;
+                ocrResult.style.display = 'block';
+                
+                // Próba automatycznego przetworzenia tekstu
+                processOCRText(text);
+                
+                showStatus('Tekst rozpoznany pomyślnie', 'success');
+            } catch (error) {
+                console.error('Błąd OCR:', error);
+                showStatus('Błąd rozpoznawania tekstu: ' + error.message, 'error');
+            }
+        }
+
+        // Przetwarzanie rozpoznanego tekstu
+        function processOCRText(text) {
+            const lines = text.split('\n').filter(line => line.trim() !== '');
+            
+            // Szukanie numeru ewidencyjnego (zwykle na górze)
+            if (lines.length > 0) {
+                // Pierwsza linia - numer ewidencyjny
+                const inventoryNumber = lines[0].trim();
+                inventoryNumberInput.value = inventoryNumber;
+                
+                // Sprawdź czy sprzęt już istnieje
+                const existingEquipment = equipmentList.find(item => 
+                    item.inventoryNumber === inventoryNumber
+                );
+                
+                if (existingEquipment) {
+                    // Jeśli istnieje, załaduj pozostałe dane
+                    equipmentNameInput.value = existingEquipment.equipmentName;
+                    manufacturerInput.value = existingEquipment.manufacturer;
+                    modelInput.value = existingEquipment.model;
+                    serialNumberInput.value = existingEquipment.serialNumber;
+                    calibrationDateInput.value = existingEquipment.calibrationDate;
+                    calibrationValidityInput.value = existingEquipment.calibrationValidity;
+                    notesInput.value = existingEquipment.notes;
+                    locationInput.value = existingEquipment.location;
+                    currentEditingId = existingEquipment.id;
+                    
+                    calculateDaysToExpiry();
+                    showStatus('Znaleziono istniejący sprzęt. Dane załadowane.', 'success');
+                    return;
+                }
+            }
+            
+            // Szukanie dat w tekście
+            const dateRegex = /\b(\d{1,2}[\.\/-]\d{1,2}[\.\/-]\d{2,4})\b/g;
+            const dates = [];
+            let match;
+            
+            while ((match = dateRegex.exec(text)) !== null) {
+                dates.push(match[1]);
+            }
+            
+            // Przypisanie dat do pól formularza
+            if (dates.length >= 1) {
+                calibrationDateInput.value = parseDate(dates[0]);
+            }
+            
+            if (dates.length >= 2) {
+                calibrationValidityInput.value = parseDate(dates[1]);
+            }
+            
+            calculateDaysToExpiry();
+            
+            showStatus('Dane z etykiety zostały załadowane. Sprawdź poprawność.', 'success');
+        }
+
+        // Parsowanie daty z różnych formatów
+        function parseDate(dateString) {
+            // Obsługa różnych formatów dat: DD.MM.YYYY, DD/MM/YYYY, DD-MM-YYYY
+            const parts = dateString.split(/[\.\/-]/);
+            
+            if (parts.length === 3) {
+                let day = parts[0];
+                let month = parts[1];
+                let year = parts[2];
+                
+                // Uzupełnianie roku jeśli podano tylko 2 cyfry
+                if (year.length === 2) {
+                    year = '20' + year;
+                }
+                
+                // Format YYYY-MM-DD dla input type="date"
+                return `${year}-${month.padStart(2, '0')}-${day.padStart(2, '0')}`;
+            }
+            
+            return '';
+        }
+
+        // Obliczanie dni do końca kalibracji
+        function calculateDaysToExpiry() {
+            const validityDate = new Date(calibrationValidityInput.value);
+            const today = new Date();
+            
+            if (calibrationValidityInput.value && !isNaN(validityDate.getTime())) {
+                const timeDiff = validityDate.getTime() - today.getTime();
+                const daysDiff = Math.ceil(timeDiff / (1000 * 3600 * 24));
+                daysToExpiryInput.value = daysDiff;
+            } else {
+                daysToExpiryInput.value = '';
+            }
+        }
+
+        // Zapisywanie sprzętu
+        function saveEquipment() {
+            // Walidacja formularza
+            if (!equipmentForm.checkValidity()) {
+                showStatus('Proszę wypełnić wszystkie wymagane pola', 'error');
+                return;
+            }
+            
+            const equipmentData = {
+                id: currentEditingId || Date.now().toString(),
+                inventoryNumber: inventoryNumberInput.value,
+                equipmentName: equipmentNameInput.value,
+                manufacturer: manufacturerInput.value,
+                model: modelInput.value,
+                serialNumber: serialNumberInput.value,
+                calibrationDate: calibrationDateInput.value,
+                calibrationValidity: calibrationValidityInput.value,
+                daysToExpiry: parseInt(daysToExpiryInput.value),
+                notes: notesInput.value,
+                location: locationInput.value
+            };
+            
+            // Sprawdź czy edytujemy istniejący rekord
+            const existingIndex = equipmentList.findIndex(item => item.id === equipmentData.id);
+            
+            if (existingIndex !== -1) {
+                // Aktualizacja istniejącego rekordu
+                equipmentList[existingIndex] = equipmentData;
+                showStatus('Sprzęt został zaktualizowany', 'success');
+            } else {
+                // Dodanie nowego rekordu
+                equipmentList.push(equipmentData);
+                showStatus('Sprzęt został dodany', 'success');
+            }
+            
+            // Zapisz w localStorage
+            localStorage.setItem('equipmentList', JSON.stringify(equipmentList));
+            
+            // Odśwież tabelę i wyczyść formularz
+            renderEquipmentTable();
+            clearForm();
+        }
+
+        // Czyszczenie formularza
+        function clearForm() {
+            equipmentForm.reset();
+            daysToExpiryInput.value = '';
+            currentEditingId = null;
+            ocrResult.style.display = 'none';
+        }
+
+        // Renderowanie tabeli ze sprzętem
+        function renderEquipmentTable() {
+            equipmentTableBody.innerHTML = '';
+            
+            if (equipmentList.length === 0) {
+                equipmentTableBody.innerHTML = '<tr><td colspan="11" style="text-align: center;">Brak danych</td></tr>';
+                return;
+            }
+            
+            equipmentList.forEach(equipment => {
+                const row = document.createElement('tr');
+                
+                // Określ klasę dla wiersza na podstawie dni do końca kalibracji
+                let rowClass = '';
+                if (equipment.daysToExpiry < 0) {
+                    rowClass = 'urgent';
+                } else if (equipment.daysToExpiry <= 30) {
+                    rowClass = 'warning';
+                }
+                
+                row.innerHTML = `
+                    <td>${equipment.inventoryNumber}</td>
+                    <td>${equipment.equipmentName}</td>
+                    <td>${equipment.manufacturer}</td>
+                    <td>${equipment.model}</td>
+                    <td>${equipment.serialNumber}</td>
+                    <td>${formatDateDisplay(equipment.calibrationDate)}</td>
+                    <td class="${rowClass}">${formatDateDisplay(equipment.calibrationValidity)}</td>
+                    <td class="${rowClass}">${equipment.daysToExpiry}</td>
+                    <td>${equipment.notes}</td>
+                    <td>${equipment.location}</td>
+                    <td>
+                        <button onclick="editEquipment('${equipment.id}')" style="background-color: #3498db; padding: 5px 10px; margin: 2px;">Edytuj</button>
+                        <button onclick="deleteEquipment('${equipment.id}')" style="background-color: #e74c3c; padding: 5px 10px; margin: 2px;">Usuń</button>
+                    </td>
+                `;
+                
+                equipmentTableBody.appendChild(row);
+            });
+        }
+
+        // Formatowanie daty do wyświetlania
+        function formatDateDisplay(dateString) {
+            if (!dateString) return '';
+            const date = new Date(dateString);
+            return date.toLocaleDateString('pl-PL');
+        }
+
+        // Edycja sprzętu
+        function editEquipment(id) {
+            const equipment = equipmentList.find(item => item.id === id);
+            if (equipment) {
+                inventoryNumberInput.value = equipment.inventoryNumber;
+                equipmentNameInput.value = equipment.equipmentName;
+                manufacturerInput.value = equipment.manufacturer;
+                modelInput.value = equipment.model;
+                serialNumberInput.value = equipment.serialNumber;
+                calibrationDateInput.value = equipment.calibrationDate;
+                calibrationValidityInput.value = equipment.calibrationValidity;
+                daysToExpiryInput.value = equipment.daysToExpiry;
+                notesInput.value = equipment.notes;
+                locationInput.value = equipment.location;
+                
+                currentEditingId = equipment.id;
+                
+                // Przewiń do formularza
+                document.querySelector('.form-section').scrollIntoView({ behavior: 'smooth' });
+            }
+        }
+
+        // Usuwanie sprzętu
+        function deleteEquipment(id) {
+            if (confirm('Czy na pewno chcesz usunąć ten sprzęt?')) {
+                equipmentList = equipmentList.filter(item => item.id !== id);
+                localStorage.setItem('equipmentList', JSON.stringify(equipmentList));
+                renderEquipmentTable();
+                showStatus('Sprzęt został usunięty', 'success');
+            }
+        }
+
+        // Filtrowanie sprzętu
+        function filterEquipment() {
+            const searchTerm = searchInput.value.toLowerCase();
+            const rows = equipmentTableBody.getElementsByTagName('tr');
+            
+            for (let i = 0; i < rows.length; i++) {
+                const cells = rows[i].getElementsByTagName('td');
+                let found = false;
+                
+                for (let j = 0; j < cells.length - 1; j++) { // -1 aby pominąć kolumnę akcji
+                    if (cells[j].textContent.toLowerCase().includes(searchTerm)) {
+                        found = true;
+                        break;
+                    }
+                }
+                
+                rows[i].style.display = found ? '' : 'none';
+            }
+        }
+
+        // Wyświetlanie komunikatów statusu
+        function showStatus(message, type) {
+            statusMessage.textContent = message;
+            statusMessage.className = `status-message ${type}`;
+            statusMessage.style.display = 'block';
+            
+            setTimeout(() => {
+                statusMessage.style.display = 'none';
+            }, 5000);
+        }
+
+        // Udostępnienie funkcji globalnie dla przycisków w tabeli
+        window.editEquipment = editEquipment;
+        window.deleteEquipment = deleteEquipment;
+    </script>
+</body>
+</html>
